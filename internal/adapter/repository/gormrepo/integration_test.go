@@ -208,8 +208,9 @@ func TestIntegration_LockTimeoutIsBusy(t *testing.T) {
 }
 
 // TestIntegration_LockTimeoutDoesNotLeak runs Create on a one-connection pool and
-// then reads the connection's own lock-wait setting: it must be back to the
-// server default (PostgreSQL: 0 = no timeout; MySQL: equal to the global value).
+// then reads the connection's own lock-wait setting: it must be back to what the
+// session had before (PostgreSQL: a '7s' sentinel set by the test; MySQL: the
+// global value, because the repository resets the session variable to DEFAULT).
 func TestIntegration_LockTimeoutDoesNotLeak(t *testing.T) {
 	forEachEngine(t, func(t *testing.T, e engine, open func(testing.TB) *gorm.DB) {
 		db := open(t)
@@ -218,13 +219,21 @@ func TestIntegration_LockTimeoutDoesNotLeak(t *testing.T) {
 			t.Fatal(err)
 		}
 		sqlDB.SetMaxOpenConns(1) // every statement below uses the same connection
+		query := "SHOW lock_timeout"
+		want := "7s"
+		if db.Name() != "mysql" {
+			// The DSN may already set lock_timeout (CI and the Makefile use 3000 ms,
+			// the same value the booking transaction sets), which would hide a leak.
+			// Give the session a distinct sentinel first; SET LOCAL must restore it.
+			if err := db.Exec("SET lock_timeout = '7s'").Error; err != nil {
+				t.Fatal(err)
+			}
+		}
 		room := seedRoom(t, NewRoomRepo(db), "leak")
 		b := newBooking(room, "S", at(0, 9, 0), at(0, 10, 0))
 		if err := NewBookingRepo(db).Create(context.Background(), &b); err != nil {
 			t.Fatal(err)
 		}
-		query := "SHOW lock_timeout"
-		want := "0"
 		if db.Name() == "mysql" {
 			query = "SELECT CAST(@@SESSION.innodb_lock_wait_timeout AS CHAR)"
 			if err := db.Raw("SELECT CAST(@@GLOBAL.innodb_lock_wait_timeout AS CHAR)").Scan(&want).Error; err != nil {
@@ -236,7 +245,7 @@ func TestIntegration_LockTimeoutDoesNotLeak(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got != want {
-			t.Errorf("lock wait setting after Create = %q, want the server default %q (leaked)", got, want)
+			t.Errorf("lock wait setting after Create = %q, want the session value from before Create %q (leaked)", got, want)
 		}
 	})
 }
