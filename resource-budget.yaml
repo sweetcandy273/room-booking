@@ -1,0 +1,36 @@
+# Resource budgets checked by the api-resource-test skill.
+# Starting defaults - tune per project after measuring a baseline.
+sql:
+  max_queries_per_request:
+    default: 3          # any endpoint
+    list: 1             # list endpoints: one query (join + projection), no N+1
+    get: 1
+    create: 2           # e.g. existence check + insert
+    update: 3           # update + reload (+1 existence check only when 0 rows affected)
+    # Per-endpoint overrides approved by the user (design D-5). Counted statements only (BEGIN/COMMIT excluded).
+    overrides:
+      "GET /api/v1/rooms": 2                 # COUNT(*) for page.total + page query; rooms is a small bounded table (OFFSET ok)
+      # Per-dialect budget (user approval 2026-11-21, QA finding F-1): lock SELECT + overlap SELECT + INSERT
+      # plus the in-code lock timeout (PG: SET LOCAL = +1; MySQL: SET SESSION set + reset = +2).
+      "POST /api/v1/rooms/{id}/bookings":
+        postgres: 4
+        mysql: 5
+        sqlite: 3
+  forbid:
+    - "SELECT * on list endpoints"
+    - "OFFSET pagination on tables expected to exceed 10k rows"
+benchmarks:
+  max_regression_pct:
+    ns_per_op: 10       # vs baseline (benchstat)
+    allocs_per_op: 10
+    bytes_per_op: 15
+goroutines:
+  leak_tolerance: 0     # after a request/test, goroutine count returns to baseline (allowlist in testutil)
+load:                   # local load test (vegeta/k6/hey) against docker compose DBs
+  duration: 30s
+  rate_rps: 200
+  p95_ms: 50
+  p99_ms: 150
+  error_rate_pct: 0.1
+  max_rss_mb: 150       # process memory during the run
+  db_pool_max_open: 25  # must not be exhausted (wait_count stays ~0)

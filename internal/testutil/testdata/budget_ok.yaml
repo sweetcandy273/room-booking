@@ -1,0 +1,12 @@
+sql:
+  max_queries_per_request:
+    default: 3
+    list: 1
+    get: 1
+    create: 2
+    update: 3
+    overrides:
+      "GET /api/v1/rooms": 2
+      "POST /api/v1/rooms/{id}/bookings":
+        postgres: 4
+        mysql: 5

@@ -1,0 +1,57 @@
+# Local databases for integration tests and running the API. Credentials are local-only.
+services:
+  postgres:
+    # TODO(L-6): pin by digest: docker buildx imagetools inspect postgres:17  ->  image: postgres:17@sha256:<digest>
+    image: postgres:17
+    environment:
+      POSTGRES_USER: roombooking
+      POSTGRES_PASSWORD: roombooking
+      POSTGRES_DB: roombooking
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U roombooking -d roombooking"]
+      interval: 2s
+      retries: 30
+
+  mysql:
+    # TODO(L-6): pin by digest: docker buildx imagetools inspect mysql:8.4
+    image: mysql:8.4
+    environment:
+      MYSQL_USER: roombooking
+      MYSQL_PASSWORD: roombooking
+      MYSQL_DATABASE: roombooking
+      MYSQL_ROOT_PASSWORD: root
+    ports: ["127.0.0.1:3306:3306"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroombooking", "-proombooking"]
+      interval: 2s
+      retries: 30
+
+  # Optional extra compatibility run: docker compose --profile mariadb up -d --wait mariadb
+  mariadb:
+    profiles: ["mariadb"]
+    # TODO(L-6): pin by digest: docker buildx imagetools inspect mariadb:11
+    image: mariadb:11
+    environment:
+      MARIADB_USER: roombooking
+      MARIADB_PASSWORD: roombooking
+      MARIADB_DATABASE: roombooking
+      MARIADB_ROOT_PASSWORD: root
+    ports: ["127.0.0.1:3307:3306"]
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      retries: 30
+
+  # Optional: docker compose --profile app up --build api (sslmode=disable below is for this local compose network only).
+  api:
+    profiles: ["app"]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_DRIVER: postgres
+      DB_DSN: host=postgres user=roombooking password=roombooking dbname=roombooking port=5432 sslmode=disable TimeZone=UTC lock_timeout=3000
+      DEFAULT_TZ: Asia/Bangkok
+    ports: ["127.0.0.1:8080:8080"]

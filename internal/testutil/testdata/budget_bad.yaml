@@ -1,0 +1,2 @@
+sql:
+  max_queries_per_request: [not, a, map

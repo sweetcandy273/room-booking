@@ -1,0 +1,30 @@
+# EXAMPLE (ingress-nginx annotations). Adapt to your controller.
+# N-1: the app (fasthttp) accepts a request carrying both Content-Length and Transfer-Encoding.
+#      The ingress/proxy MUST reject such requests (request smuggling). nginx and Envoy do by
+#      default; verify with your controller, and never put a proxy that forwards both in front.
+# L-7: HSTS is sent by the TLS terminator (the app itself only speaks HTTP behind it).
+# No auth/rate limit exists in the app: apply limits here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: room-booking
+  namespace: room-booking
+  annotations:
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: 64k
+    nginx.ingress.kubernetes.io/limit-rps: "50"
+    nginx.ingress.kubernetes.io/configuration-snippet: |
+      more_set_headers "Strict-Transport-Security: max-age=31536000; includeSubDomains";
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [rooms.example.com]
+      secretName: room-booking-tls
+  rules:
+    - host: rooms.example.com
+      http:
+        paths:
+          - path: /api/
+            pathType: Prefix
+            backend:
+              service: {name: room-booking, port: {name: http}}

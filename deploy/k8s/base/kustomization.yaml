@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: room-booking
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - pdb.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/name: room-booking
+      app.kubernetes.io/part-of: room-booking
+    includeSelectors: false
+# TODO(L-6): replace the tag with an immutable digest once the image is published:
+#   newTag: "1.0.0"  ->  digest: sha256:<digest of the pushed image>
+images:
+  - name: room-booking
+    newName: registry.example.com/room-booking   # placeholder registry
+    newTag: "0.1.0"

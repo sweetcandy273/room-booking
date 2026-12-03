@@ -1,0 +1,31 @@
+# Static UI on Netlify; /api/* is proxied to the Go API (see dist/_redirects written by the build script),
+# so the browser only talks to its own origin (no CORS).
+[build]
+  command = "sh scripts/netlify-build.sh"
+  publish = "dist"
+
+# Same policy as internal/adapter/web/handler.go. connect-src 'self' works because /api/* is proxied.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"
+
+# Files are not fingerprinted: always revalidate.
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/static/*"
+  [headers.values]
+    Cache-Control = "no-cache"

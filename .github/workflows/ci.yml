@@ -1,0 +1,145 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# TODO: pin third-party actions to full commit SHAs (currently major version tags).
+
+env:
+  GOLANGCI_LINT_VERSION: v2.14.0
+  KUBECONFORM_VERSION: v0.6.7
+  GOVULNCHECK_VERSION: v1.10.0
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: gofmt
+        run: |
+          out="$(gofmt -l .)"
+          if [ -n "$out" ]; then echo "gofmt needed:"; echo "$out"; exit 1; fi
+      - name: go vet
+        run: |
+          go vet ./...
+          go vet -tags integration ./...
+      - name: unit tests
+        run: go test ./... -race -count=1
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@${{ env.GOVULNCHECK_VERSION }} ./...
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: roombooking
+          POSTGRES_PASSWORD: roombooking
+          POSTGRES_DB: roombooking
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U roombooking -d roombooking"
+          --health-interval 3s --health-timeout 5s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_USER: roombooking
+          MYSQL_PASSWORD: roombooking
+          MYSQL_DATABASE: roombooking
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroombooking -proombooking"
+          --health-interval 3s --health-timeout 5s --health-retries 30
+      mariadb:
+        image: mariadb:11
+        env:
+          MARIADB_USER: roombooking
+          MARIADB_PASSWORD: roombooking
+          MARIADB_DATABASE: roombooking
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3307:3306"]
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 3s --health-timeout 5s --health-retries 30
+    env:
+      TEST_PG_DSN: host=localhost user=roombooking password=roombooking dbname=roombooking port=5432 sslmode=disable TimeZone=UTC lock_timeout=3000
+      TEST_MYSQL_DSN: roombooking:roombooking@tcp(localhost:3306)/roombooking?parseTime=true&loc=UTC&charset=utf8mb4&time_zone=%27%2B00%3A00%27
+      TEST_MARIADB_DSN: roombooking:roombooking@tcp(localhost:3307)/roombooking?parseTime=true&loc=UTC&charset=utf8mb4&time_zone=%27%2B00%3A00%27
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # Smoke-test the shipped migrations with golang-migrate (same image and settings as the
+      # Makefile migrate-* targets). The suites then run their own down/up per engine; MariaDB has
+      # no migrate step here because the tests adapt its migration copy themselves.
+      - name: migrate postgres
+        run: |
+          docker run --rm --network host -v "$PWD/migrations/postgres:/m" migrate/migrate \
+            -path=/m -database "postgres://roombooking:roombooking@localhost:5432/roombooking?sslmode=disable" up
+      - name: migrate mysql
+        run: |
+          docker run --rm --network host -v "$PWD/migrations/mysql:/m" migrate/migrate \
+            -path=/m -database "mysql://roombooking:roombooking@tcp(localhost:3306)/roombooking?multiStatements=true" up
+      - name: integration tests (postgres, mysql, mariadb)
+        run: go test -tags=integration ./... -p 1 -race -count=1
+
+  k8s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: install kubeconform
+        run: |
+          base="https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}"
+          dl="$(mktemp -d)"
+          curl -sSfL -o "$dl/kubeconform-linux-amd64.tar.gz" "$base/kubeconform-linux-amd64.tar.gz"
+          curl -sSfL -o "$dl/CHECKSUMS" "$base/CHECKSUMS"
+          (cd "$dl" && grep ' kubeconform-linux-amd64.tar.gz$' CHECKSUMS | sha256sum -c -)
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$dl/kubeconform-linux-amd64.tar.gz" -C "$RUNNER_TEMP/bin" kubeconform
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: render
+        run: make k8s-render > /dev/null
+      - name: validate
+        run: make lint-k8s
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: room-booking:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

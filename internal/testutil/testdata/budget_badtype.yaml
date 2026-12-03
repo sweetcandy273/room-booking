@@ -1,0 +1,5 @@
+sql:
+  max_queries_per_request:
+    default: 3
+    overrides:
+      "GET /x": "many"

@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: room-booking
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: room-booking
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

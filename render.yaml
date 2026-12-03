@@ -1,0 +1,31 @@
+# Render Blueprint: one Docker web service (free plan). Database is external (Neon).
+services:
+  - type: web
+    name: room-booking-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: DB_DRIVER
+        value: postgres
+      - key: HTTP_ADDR
+        value: ":8080"
+      - key: PORT
+        value: "8080"
+      - key: DEFAULT_TZ
+        value: Asia/Bangkok
+      - key: DB_DSN
+        sync: false # secret: set in the Render dashboard (Neon connection string)
+      # Neon free pooler/compute has a low connection cap; the app also opens 1 readiness connection.
+      - key: DB_MAX_OPEN_CONNS
+        value: "5"
+      - key: DB_MAX_IDLE_CONNS
+        value: "2"
+      - key: DB_CONN_MAX_LIFETIME
+        value: 5m
+      - key: LOG_LEVEL
+        value: info

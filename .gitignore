@@ -1,0 +1,19 @@
+# secrets and local environment
+.env
+.env.*
+!.env.example
+
+# build output and scratch
+bin/
+tmp/
+dist/
+
+# test coverage
+*.out
+coverage.*
+coverage/
+*.coverprofile
+cover.html
+
+# local Claude Code config
+.claude/

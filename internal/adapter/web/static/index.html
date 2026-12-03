@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>จองห้องประชุม</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="top">
+    <h1>จองห้องประชุม</h1>
+  </header>
+
+  <main class="layout">
+    <section class="card" aria-labelledby="rooms-title">
+      <h2 id="rooms-title">ห้องประชุม</h2>
+      <ul id="room-list" class="room-list" aria-live="polite"></ul>
+      <div class="pager">
+        <button type="button" id="rooms-prev" class="btn ghost">ก่อนหน้า</button>
+        <span id="rooms-page" class="muted"></span>
+        <button type="button" id="rooms-next" class="btn ghost">ถัดไป</button>
+      </div>
+      <form id="room-form" class="stack" autocomplete="off">
+        <h3>เพิ่มห้องใหม่</h3>
+        <label>ชื่อห้อง
+          <input name="name" required maxlength="100">
+        </label>
+        <label>จำนวนที่นั่ง
+          <input name="capacity" type="number" required min="1" max="1000" inputmode="numeric">
+        </label>
+        <button type="submit" class="btn primary">สร้างห้อง</button>
+      </form>
+    </section>
+
+    <section class="card" id="room-panel" hidden aria-labelledby="room-title">
+      <h2 id="room-title">เลือกห้อง</h2>
+      <div class="row">
+        <label>วันที่
+          <input type="date" id="day-date" required>
+        </label>
+        <label>เขตเวลา
+          <input id="day-tz" value="Asia/Bangkok" readonly>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="include-cancelled"> แสดงที่ยกเลิกแล้ว
+        </label>
+      </div>
+      <div id="timeline" class="timeline" role="img" aria-label="ไทม์ไลน์การจองของวัน"></div>
+      <h3>รายการจอง</h3>
+      <ul id="booking-list" class="booking-list" aria-live="polite"></ul>
+
+      <form id="booking-form" class="stack" autocomplete="off">
+        <h3>จองห้องนี้</h3>
+        <label>ชื่อผู้จอง
+          <input name="booker_name" required maxlength="100">
+        </label>
+        <div class="row">
+          <label>วันที่
+            <input type="date" name="date" required>
+          </label>
+          <label>เริ่ม
+            <input type="time" name="start" step="60" required>
+          </label>
+          <label>สิ้นสุด
+            <input type="time" name="end" step="60" required>
+          </label>
+        </div>
+        <p id="booking-hint" class="muted">จองได้ 15 นาที ถึง 4 ชั่วโมง และห้ามจองย้อนหลัง</p>
+        <button type="submit" class="btn primary">จอง</button>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="cancel-dialog">
+    <form method="dialog" id="cancel-form" class="stack">
+      <h3>ยกเลิกการจอง</h3>
+      <p id="cancel-info" class="muted"></p>
+      <label>ชื่อผู้จอง (ต้องตรงกับตอนจอง)
+        <input id="cancel-name" required maxlength="100" autocomplete="off">
+      </label>
+      <p id="cancel-error" class="dialog-error" role="alert" aria-live="polite" hidden></p>
+      <div class="row end">
+        <button type="button" id="cancel-close" class="btn ghost">ปิด</button>
+        <button type="submit" class="btn danger">ยืนยันยกเลิก</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: room-booking
+spec:
+  replicas: 2                      # safe: overlap protection is a DB row lock, not process state
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: room-booking
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: room-booking
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30   # > preStop 5s + SHUTDOWN_TIMEOUT 10s
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532                  # distroless nonroot
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: room-booking
+      containers:
+        - name: api
+          image: room-booking
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: room-booking-config
+          env:
+            - name: DB_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: room-booking-db
+                  key: DB_DSN
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 15
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5                # let endpoints drain before SIGTERM (Kubernetes >= 1.30)
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}    # QA: RSS ~40 MB under load
+            limits: {cpu: 500m, memory: 150Mi}     # resource-budget.yaml max_rss_mb 150
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
